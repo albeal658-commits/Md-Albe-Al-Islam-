@@ -1,0 +1,353 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedGmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower().matches('.*@gmail\\.com$');
+    }
+
+    function isVerifiedPhone() {
+      return isSignedIn()
+        && request.auth.token.phone_number is string
+        && request.auth.token.phone_number.size() >= 10;
+    }
+
+    function isVerified() {
+      return isVerifiedGmail() || isVerifiedPhone();
+    }
+
+    function isAdmin() {
+      return isVerifiedGmail() && request.auth.token.email.lower() == 'albeal658@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'dealerPointName', 'ownerName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'dealerPointName', 'ownerName', 'phone', 'address', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && data.dealerPointName is string && data.dealerPointName.size() >= 1 && data.dealerPointName.size() <= 160
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDsrProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'phone', 'defaultRoute', 'openingDue', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'phone', 'defaultRoute', 'openingDue', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() <= 30
+        && data.defaultRoute is string && data.defaultRoute.size() <= 120
+        && data.openingDue is number && data.openingDue >= -10000000 && data.openingDue <= 100000000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'packSize', 'pcsPerCtn', 'ratePerCtn', 'mrpPerPc', 'sortOrder', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'packSize', 'pcsPerCtn', 'ratePerCtn', 'mrpPerPc', 'sortOrder', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.packSize is string && data.packSize.size() <= 40
+        && data.pcsPerCtn is number && data.pcsPerCtn >= 1 && data.pcsPerCtn <= 1000
+        && data.ratePerCtn is number && data.ratePerCtn >= 0 && data.ratePerCtn <= 1000000
+        && data.mrpPerPc is number && data.mrpPerPc >= 0 && data.mrpPerPc <= 100000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDsrSheet(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'dsrId', 'dsrName', 'routeName', 'memoNo',
+          'previousDue', 'netSalesTotal', 'discountTotal', 'expenseTotal', 'expenseNote',
+          'cashReceived', 'digitalReceived', 'closingDue', 'status', 'notes', 'itemCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'dsrId', 'dsrName', 'routeName', 'memoNo',
+          'previousDue', 'netSalesTotal', 'discountTotal', 'expenseTotal', 'expenseNote',
+          'cashReceived', 'digitalReceived', 'closingDue', 'status', 'notes', 'itemCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.date is string && data.date.size() <= 20 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dsrId is string && isValidId(data.dsrId)
+        && data.dsrName is string && data.dsrName.size() >= 1 && data.dsrName.size() <= 100
+        && data.routeName is string && data.routeName.size() <= 120
+        && data.memoNo is string && data.memoNo.size() >= 1 && data.memoNo.size() <= 40
+        && data.previousDue is number && data.previousDue >= -100000000 && data.previousDue <= 100000000
+        && data.netSalesTotal is number && data.netSalesTotal >= 0 && data.netSalesTotal <= 100000000
+        && data.discountTotal is number && data.discountTotal >= 0 && data.discountTotal <= 100000000
+        && data.expenseTotal is number && data.expenseTotal >= 0 && data.expenseTotal <= 100000000
+        && data.expenseNote is string && data.expenseNote.size() <= 200
+        && data.cashReceived is number && data.cashReceived >= 0 && data.cashReceived <= 100000000
+        && data.digitalReceived is number && data.digitalReceived >= 0 && data.digitalReceived <= 100000000
+        && data.closingDue is number && data.closingDue >= -100000000 && data.closingDue <= 100000000
+        && data.status is string && data.status in ['open', 'finalized']
+        && data.notes is string && data.notes.size() <= 500
+        && data.itemCount is number && data.itemCount >= 0 && data.itemCount <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDsrSheetItem(data, userId, sheetId, itemId) {
+      return data.keys().hasAll([
+          'ownerId', 'sheetId', 'productId', 'productName', 'category', 'packSize',
+          'pcsPerCtn', 'ratePerCtn', 'outCtn', 'outPcs', 'retCtn', 'retPcs', 'dmgPcs',
+          'netTotalPcs', 'lineTotal', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sheetId', 'productId', 'productName', 'category', 'packSize',
+          'pcsPerCtn', 'ratePerCtn', 'outCtn', 'outPcs', 'retCtn', 'retPcs', 'dmgPcs',
+          'netTotalPcs', 'lineTotal', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.sheetId is string && data.sheetId == sheetId && isValidId(data.sheetId)
+        && data.productId is string && data.productId == itemId && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 150
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.packSize is string && data.packSize.size() <= 40
+        && data.pcsPerCtn is number && data.pcsPerCtn >= 1 && data.pcsPerCtn <= 1000
+        && data.ratePerCtn is number && data.ratePerCtn >= 0 && data.ratePerCtn <= 1000000
+        && data.outCtn is number && data.outCtn >= 0 && data.outCtn <= 100000
+        && data.outPcs is number && data.outPcs >= 0 && data.outPcs <= 100000
+        && data.retCtn is number && data.retCtn >= 0 && data.retCtn <= 100000
+        && data.retPcs is number && data.retPcs >= 0 && data.retPcs <= 100000
+        && data.dmgPcs is number && data.dmgPcs >= 0 && data.dmgPcs <= 100000
+        && data.netTotalPcs is number && data.netTotalPcs >= -1000000 && data.netTotalPcs <= 10000000
+        && data.lineTotal is number && data.lineTotal >= -100000000 && data.lineTotal <= 100000000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessLog(data) {
+      return data.keys().hasAll([
+          'uid', 'authMethod', 'contact', 'phone', 'email', 'displayName', 'deviceInfo', 'loggedInAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'authMethod', 'contact', 'phone', 'email', 'displayName', 'deviceInfo', 'loggedInAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.authMethod is string && data.authMethod in ['phone_otp', 'gmail_otp', 'google_gmail']
+        && data.contact is string && data.contact.size() >= 3 && data.contact.size() <= 160
+        && data.phone is string && data.phone.size() <= 30
+        && data.email is string && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.deviceInfo is string && data.deviceInfo.size() <= 200
+        && data.loggedInAt is timestamp
+        && (
+          (data.authMethod == 'phone_otp' && isVerifiedPhone() && data.phone.size() >= 10)
+          ||
+          (data.authMethod in ['gmail_otp', 'google_gmail'] && isVerifiedGmail() && data.email.lower() == request.auth.token.email.lower())
+        );
+    }
+
+    // Access Activity Audit Logs (PII isolated to Application Admin MD Albe)
+    match /access_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAccessLog(incoming())
+        && incoming().loggedInAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // User Profile (PII isolated to owner & Admin)
+    match /users/{userId} {
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if (isOwner(userId) || isAdmin())
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'dealerPointName', 'ownerName', 'phone', 'address', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // DSR Profiles
+      match /dsrs/{dsrId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(dsrId);
+        allow list: if (isOwner(userId) || isAdmin()) && existing().ownerId == userId;
+        allow create: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(dsrId)
+          && isValidDsrProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(dsrId)
+          && isValidDsrProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'defaultRoute', 'openingDue', 'active', 'updatedAt'
+          ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(dsrId);
+      }
+
+      // Product Catalog
+      match /products/{productId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(productId);
+        allow list: if (isOwner(userId) || isAdmin()) && existing().ownerId == userId;
+        allow create: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(productId)
+          && isValidProductItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(productId)
+          && isValidProductItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'packSize', 'pcsPerCtn', 'ratePerCtn', 'mrpPerPc', 'sortOrder', 'active', 'updatedAt'
+          ]);
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(productId);
+      }
+
+      // Daily DSR Ledger Sheets
+      match /sheets/{sheetId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(sheetId);
+        allow list: if (isOwner(userId) || isAdmin()) && existing().ownerId == userId;
+        allow create: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(sheetId)
+          && isValidDsrSheet(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(sheetId)
+          && (existing().status != 'finalized' || isAdmin())
+          && isValidDsrSheet(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'open' && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'dsrId', 'dsrName', 'routeName', 'memoNo',
+              'previousDue', 'netSalesTotal', 'discountTotal', 'expenseTotal', 'expenseNote',
+              'cashReceived', 'digitalReceived', 'closingDue', 'status', 'notes', 'itemCount', 'updatedAt'
+            ]))
+            ||
+            (incoming().status == 'finalized' && incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'dsrId', 'dsrName', 'routeName', 'memoNo',
+              'previousDue', 'netSalesTotal', 'discountTotal', 'expenseTotal', 'expenseNote',
+              'cashReceived', 'digitalReceived', 'closingDue', 'status', 'notes', 'itemCount', 'updatedAt'
+            ]))
+          );
+        allow delete: if (isOwner(userId) || isAdmin())
+          && isValidId(userId)
+          && isValidId(sheetId)
+          && (existing().status != 'finalized' || isAdmin());
+
+        // Sheet Line Items
+        match /items/{itemId} {
+          allow get: if (isOwner(userId) || isAdmin())
+            && isValidId(userId)
+            && isValidId(sheetId)
+            && isValidId(itemId)
+            && exists(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId));
+          allow list: if (isOwner(userId) || isAdmin())
+            && existing().ownerId == userId
+            && existing().sheetId == sheetId;
+          allow create: if (isOwner(userId) || isAdmin())
+            && isValidId(userId)
+            && isValidId(sheetId)
+            && isValidId(itemId)
+            && isValidDsrSheetItem(incoming(), userId, sheetId, itemId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId)).data.ownerId == userId
+            && (getAfter(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId)).data.status != 'finalized' || isAdmin());
+          allow update: if (isOwner(userId) || isAdmin())
+            && isValidId(userId)
+            && isValidId(sheetId)
+            && isValidId(itemId)
+            && isValidDsrSheetItem(incoming(), userId, sheetId, itemId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().sheetId == existing().sheetId
+            && incoming().productId == existing().productId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (get(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId)).data.status != 'finalized' || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'productName', 'category', 'packSize', 'pcsPerCtn', 'ratePerCtn',
+              'outCtn', 'outPcs', 'retCtn', 'retPcs', 'dmgPcs', 'netTotalPcs', 'lineTotal', 'sortOrder', 'updatedAt'
+            ]);
+          allow delete: if (isOwner(userId) || isAdmin())
+            && isValidId(userId)
+            && isValidId(sheetId)
+            && isValidId(itemId)
+            && exists(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId))
+            && (get(/databases/$(database)/documents/users/$(userId)/sheets/$(sheetId)).data.status != 'finalized' || isAdmin());
+        }
+      }
+    }
+  }
+}

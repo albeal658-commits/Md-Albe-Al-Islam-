@@ -1,0 +1,6 @@
+{
+  "name": "PRAN UHT ও ডেইরি ডিলার পয়েন্ট — DSR হিসাব খাতা (মোঃ বিজয়)",
+  "description": "PRAN UHT ও ডেইরি ডিলার পয়েন্টের দৈনিক DSR পণ্য প্রদান, ফেরত, ড্যামেজ, নগদ আদায়, বকেয়া ও A4 প্রিন্ট মেমো হিসাব খাতা।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
